@@ -12,11 +12,19 @@ const pool = new Pool({
 // Test the database connection
 pool.connect()
     .then(client => {
-        console.log('Connected to the database');
+        console.log('Connected to postgres database');
     })
     .catch(err => {
         console.error('Error connecting to the database', err);
     });
 
+/* pool.on('connect', () => {
+  console.log('Connected to PostgreSQL');
+});
 
+pool.on('error', (err) => {
+  console.error('Unexpected error on idle client', err);
+  process.exit(-1);
+});
+ */
 export default pool;

@@ -3,7 +3,8 @@
  * Fetches cart from server (if logged in) or localStorage, displays items, and handles updates.
  */
 
-import { removeFromCart, updateCartItemQuantity, clearCart, isLoggedIn } from '../assets/js/main.js'; // adjust path if needed
+import { removeFromCart, updateCartItemQuantity, clearCart, isLoggedIn } from '../assets/js/main.js';
+/* import { removeFromCart, updateCartItemQuantity, clearCart, isLoggedIn } from '../assets/js/main.js'; */ // adjust path if needed
 
 const API_BASE_URL = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
     ? 'http://localhost:5000/api'
