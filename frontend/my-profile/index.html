@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -9,8 +10,10 @@
     <link rel="stylesheet" href="../assets/css/my-profile/profile.css">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap"
+        rel="stylesheet">
 </head>
+
 <body>
     <!-- Top Bar -->
     <div class="top-bar">
@@ -45,20 +48,93 @@
                 </a>
 
                 <div class="nav-links" id="navLinks">
-                    <button class="nav-close" id="navClose">&times;</button>
-                    <a href="../index.html">Home</a>
-                    <a href="../products/index.html">Products</a>
-                    <a href="../services/index.html">Services</a>
-                    <a href="../about/index.html">About</a>
-                    <a href="../contact/index.html">Contact</a>
-                    <div class="mobile-contact">
-                        <a href="tel:0788971271"><i class="fas fa-phone"></i> 0788971271</a>
-                        <a href="tel:0776511012"><i class="fas fa-phone"></i> 0776511012</a>
-                        <a href="tel:0707461309"><i class="fas fa-phone"></i> 0707461309</a>
+
+                    <!-- Mobile Menu Header / Company Branding -->
+                    <div class="mobile-menu-header">
+                        <a href="/" class="logo mobile-menu-logo">
+                            <i class="fas fa-fire"></i>
+                            <span>RonVick Gas</span>
+                        </a>
+
+                        <button class="nav-close" id="navClose" aria-label="Close menu">
+                            &times;
+                        </button>
                     </div>
+
+                    <!-- Main Navigation -->
+                    <div class="mobile-menu-section main-nav-section">
+
+                        <div class="mobile-menu-heading">MAIN MENU</div>
+
+                        <a href="/">
+                            <i class="fas fa-home"></i> Home
+                        </a>
+
+                        <a href="../products/">
+                            <i class="fas fa-shopping-bag"></i> Products
+                        </a>
+
+                        <a href="/services/">
+                            <i class="fas fa-tools"></i> Services
+                        </a>
+
+                        <a href="/about/">
+                            <i class="fas fa-info-circle"></i> About
+                        </a>
+
+                        <a href="/contact/">
+                            <i class="fas fa-phone-alt"></i> Contact
+                        </a>
+
+                    </div>
+
+                    <div class="mobile-menu-divider"></div>
+
+                    <!-- Customer Account -->
+                    <div class="mobile-menu-section">
+
+                        <div class="mobile-menu-heading">MY ACCOUNT</div>
+
+                        <a href="../my-profile/" class="active">
+                            <i class="fas fa-user"></i> My Profile
+                        </a>
+
+                        <a href="../my-profile/index.html#orders">
+                            <i class="fas fa-box"></i> My Orders
+                        </a>
+
+                        <a href="/wishlist/">
+                            <i class="fas fa-heart"></i> My Wishlist
+                        </a>
+
+                    </div>
+
+                    <div class="mobile-menu-divider"></div>
+
+                    <!-- Help and Support -->
+                    <div class="mobile-menu-section">
+
+                        <div class="mobile-menu-heading">HELP & SUPPORT</div>
+
+                        <a href="../contact/index.html">
+                            <i class="fas fa-headset"></i> Customer Support
+                        </a>
+
+                        <a href="tel:0788971271">
+                            <i class="fas fa-phone-alt"></i> Call Us
+                        </a>
+
+                        <a href="https://wa.me/256788971271">
+                            <i class="fab fa-whatsapp"></i> WhatsApp Us
+                        </a>
+
+                    </div>
+
+                    <!-- Mobile Copyright -->
                     <div class="mobile-copyright">
                         &copy; 2026 RonVick Gas Service Limited
                     </div>
+
                 </div>
 
                 <div class="nav-icons">
@@ -69,10 +145,14 @@
                         </a>
                         <div class="user-dropdown" id="userDropdown">
                             <div class="dropdown-header" id="dropdownHeader">Account</div>
-                            <a href="../admin/dashboard" class="dropdown-item" id="adminDashboardLink" style="display: none;"><i class="fas fa-tachometer-alt"></i> Admin Dashboard</a>
-                            <a href="../my-profile/index.html" class="dropdown-item"><i class="fas fa-user"></i> Profile</a>
-                            <a href="../my-profile/orders/index.html" class="dropdown-item"><i class="fas fa-box"></i> Orders</a>
-                            <a href="#" class="dropdown-item" id="dropdownLogout"><i class="fas fa-sign-out-alt"></i> Logout</a>
+                            <a href="../admin/dashboard" class="dropdown-item" id="adminDashboardLink"
+                                style="display: none;"><i class="fas fa-tachometer-alt"></i> Admin Dashboard</a>
+                            <a href="../my-profile/index.html" class="dropdown-item"><i class="fas fa-user"></i>
+                                Profile</a>
+                            <a href="../my-profile/orders/index.html" class="dropdown-item"><i class="fas fa-box"></i>
+                                Orders</a>
+                            <a href="#" class="dropdown-item" id="dropdownLogout"><i class="fas fa-sign-out-alt"></i>
+                                Logout</a>
                         </div>
                     </div>
                     <!-- Cart Icon -->
@@ -111,11 +191,16 @@
                         </div>
                     </div>
                     <nav class="sidebar-nav">
-                        <a href="#" class="sidebar-link active" data-section="dashboard"><i class="fas fa-tachometer-alt"></i> Dashboard</a>
-                        <a href="#" class="sidebar-link" data-section="profile"><i class="fas fa-user-edit"></i> Profile Information</a>
-                        <a href="#" class="sidebar-link" data-section="orders"><i class="fas fa-box"></i> Order History</a>
-                        <a href="#" class="sidebar-link" data-section="wishlist"><i class="fas fa-heart"></i> Wishlist</a>
-                        <a href="#" class="sidebar-link" data-section="settings"><i class="fas fa-cog"></i> Account Settings</a>
+                        <a href="#" class="sidebar-link active" data-section="dashboard"><i
+                                class="fas fa-tachometer-alt"></i> Dashboard</a>
+                        <a href="#" class="sidebar-link" data-section="profile"><i class="fas fa-user-edit"></i> Profile
+                            Information</a>
+                        <a href="#" class="sidebar-link" data-section="orders"><i class="fas fa-box"></i> Order
+                            History</a>
+                        <a href="#" class="sidebar-link" data-section="wishlist"><i class="fas fa-heart"></i>
+                            Wishlist</a>
+                        <a href="#" class="sidebar-link" data-section="settings"><i class="fas fa-cog"></i> Account
+                            Settings</a>
                     </nav>
                 </div>
 
@@ -153,7 +238,8 @@
                                 <!-- Recent orders will be injected here -->
                                 <p class="no-data">No recent orders.</p>
                             </div>
-                            <a href="#" class="view-all-link" data-section="orders">View All Orders <i class="fas fa-arrow-right"></i></a>
+                            <a href="#" class="view-all-link" data-section="orders">View All Orders <i
+                                    class="fas fa-arrow-right"></i></a>
                         </div>
                     </div>
 
@@ -255,7 +341,8 @@
                         <i class="fas fa-fire"></i>
                         <span>RonVick Gas</span>
                     </div>
-                    <p>Your trusted provider of high-quality gas cylinders and accessories in Kasana Luwero since 2010.</p>
+                    <p>Your trusted provider of high-quality gas cylinders and accessories in Kasana Luwero since 2010.
+                    </p>
                     <div class="footer-social">
                         <a href="#"><i class="fab fa-facebook-f"></i></a>
                         <a href="#"><i class="fab fa-twitter"></i></a>
@@ -286,9 +373,14 @@
                 <div class="footer-col footer-contact">
                     <h3>Contact Us</h3>
                     <ul>
-                        <li><i class="fas fa-map-marker-alt"></i><span>Kasana Luwero near MC Petro Station at the mast</span></li>
-                        <li><i class="fas fa-phone"></i><div><a href="tel:0788971271">0788971271</a> <a href="tel:0776511012">0776511012</a> <a href="tel:0707461309">0707461309</a></div></li>
-                        <li><i class="fas fa-envelope"></i><a href="mailto:info@ronvickgas.com">info@ronvickgas.com</a></li>
+                        <li><i class="fas fa-map-marker-alt"></i><span>Kasana Luwero near MC Petro Station at the
+                                mast</span></li>
+                        <li><i class="fas fa-phone"></i>
+                            <div><a href="tel:0788971271">0788971271</a> <a href="tel:0776511012">0776511012</a> <a
+                                    href="tel:0707461309">0707461309</a></div>
+                        </li>
+                        <li><i class="fas fa-envelope"></i><a href="mailto:info@ronvickgas.com">info@ronvickgas.com</a>
+                        </li>
                         <li><i class="fas fa-clock"></i><span>Mon-Sat: 8:00 AM - 6:00 PM</span></li>
                     </ul>
                 </div>
@@ -305,10 +397,12 @@
     <!-- Mobile Bottom Nav -->
     <div class="mobile-bottom-nav">
         <a href="../index.html" class="mobile-nav-item"><i class="fas fa-home"></i><span>Home</span></a>
-        <a href="../products/index.html" class="mobile-nav-item"><i class="fas fa-shopping-bag"></i><span>Products</span></a>
+        <a href="../products/index.html" class="mobile-nav-item"><i
+                class="fas fa-shopping-bag"></i><span>Products</span></a>
         <a href="tel:0788971271" class="mobile-nav-item"><i class="fas fa-phone"></i><span>Call Us</span></a>
         <a href="#" class="mobile-nav-item" id="mobileUserIcon"><i class="fas fa-user"></i><span>Account</span></a>
-        <a href="../cart/index.html" class="mobile-nav-item cart-icon"><i class="fas fa-shopping-cart"></i><span>Cart</span><span class="cart-count">0</span></a>
+        <a href="../cart/index.html" class="mobile-nav-item cart-icon"><i
+                class="fas fa-shopping-cart"></i><span>Cart</span><span class="cart-count">0</span></a>
     </div>
 
     <!-- Auth Modal (reused from index) -->
@@ -346,7 +440,8 @@
                     </div>
                     <div class="social-login">
                         <button type="button" class="social-btn google"><i class="fab fa-google"></i> Google</button>
-                        <button type="button" class="social-btn facebook"><i class="fab fa-facebook-f"></i> Facebook</button>
+                        <button type="button" class="social-btn facebook"><i class="fab fa-facebook-f"></i>
+                            Facebook</button>
                     </div>
                 </form>
                 <!-- Signup Form -->
@@ -370,7 +465,8 @@
                     </div>
                     <div class="form-options">
                         <label class="terms">
-                            <input type="checkbox" required> I agree to the <a href="#">Terms of Service</a> and <a href="#">Privacy Policy</a>
+                            <input type="checkbox" required> I agree to the <a href="#">Terms of Service</a> and <a
+                                href="#">Privacy Policy</a>
                         </label>
                     </div>
                     <button type="submit" class="btn btn-primary btn-block">Create Account</button>
@@ -379,7 +475,8 @@
                     </div>
                     <div class="social-login">
                         <button type="button" class="social-btn google"><i class="fab fa-google"></i> Google</button>
-                        <button type="button" class="social-btn facebook"><i class="fab fa-facebook-f"></i> Facebook</button>
+                        <button type="button" class="social-btn facebook"><i class="fab fa-facebook-f"></i>
+                            Facebook</button>
                     </div>
                 </form>
             </div>
@@ -387,6 +484,7 @@
     </div>
 
     <script type="module" src="../assets/js/main.js"></script>
-    <script type="module" src="../assets/js/account/account.js"></script>
+    <script type="module" src="../assets/js/my-profile/account.js"></script>
 </body>
+
 </html>

@@ -1,571 +1,1014 @@
 /**
- * RonVick Gas - Main JavaScript (shared across all pages)
- * Handles: cart, wishlist, authentication, admin dropdown, mobile nav, etc.
- * Fully integrated with backend API.
+ * RonVick Gas - Main JavaScript (single shared file for ALL pages)
+ *
+ * Sections
+ *  1. Config & helpers
+ *  2. API client
+ *  3. Cart
+ *  4. Wishlist
+ *  5. Authentication
+ *  6. Modals
+ *  7. Shared UI (mobile nav, dropdown, newsletter, header, bottom nav)
+ *  8. Homepage (sliders, popular products, quick view)
+ *  9. Bootstrap
+ *
+ * Every feature checks that its elements exist, so it is safe to load
+ * this one file on every page.
  */
 
-// ========== CONFIGURATION ==========
-const API_BASE_URL = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
-    ? 'http://localhost:5000/api'
-    : 'https://your-production-domain.com/api';
+/* ==========================================================================
+   1. CONFIG & HELPERS
+   ========================================================================== */
 
-const CART_STORAGE_KEY = 'ronvick_cart';
-const AUTH_TOKEN_KEY = 'authToken';
-const AUTH_USER_KEY = 'authUser';
+const IS_LOCAL = ["localhost", "127.0.0.1"].includes(window.location.hostname);
 
-// ========== HELPER: Sync guest cart to server after login ==========
-async function syncCartToServer() {
-    if (!isLoggedIn()) return;
-    const localCart = getCart();
-    if (localCart.length === 0) return;
-    try {
-        const response = await fetch(`${API_BASE_URL}/cart/merge`, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${localStorage.getItem(AUTH_TOKEN_KEY)}`
-            },
-            body: JSON.stringify({ guestCart: localCart.map(item => ({ id: item.id, quantity: item.quantity })) })
-        });
-        if (response.ok) {
-            const serverCart = await response.json();
-            localStorage.removeItem(CART_STORAGE_KEY);
-            updateCartCountFromServer(serverCart);
-        }
-    } catch (error) {
-        console.error('Failed to sync cart:', error);
-    }
-}
+export const API_BASE_URL = IS_LOCAL
+  ? "http://localhost:5000/api"
+  : "https://your-production-domain.com/api";
 
-// ========== CART FUNCTIONS ==========
-export function getCart() {
-    try {
-        return JSON.parse(localStorage.getItem(CART_STORAGE_KEY)) || [];
-    } catch {
-        return [];
-    }
-}
+const CART_STORAGE_KEY = "ronvick_cart";
+const AUTH_TOKEN_KEY = "authToken";
+const AUTH_USER_KEY = "authUser";
+const PLACEHOLDER_IMG = "/assets/images/placeholder.jpg";
 
-function updateCartCountFromServer(cartItems) {
-    const total = cartItems.reduce((sum, item) => sum + item.quantity, 0);
-    document.querySelectorAll('.cart-count').forEach(el => {
-        el.textContent = total;
+const $ = (id) => document.getElementById(id);
+
+const escapeHtml = (value) =>
+  String(value ?? "").replace(
+    /[&<>"']/g,
+    (c) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+        c
+      ],
+  );
+
+const formatPrice = (amount) => `UGX ${Number(amount || 0).toLocaleString()}`;
+
+const countItems = (items) =>
+  items.reduce((sum, item) => sum + (Number(item.quantity) || 0), 0);
+
+/** Lightweight toast notification (self-styled, no CSS needed). */
+export function showToast(message, type = "success") {
+  let box = $("toastContainer");
+  if (!box) {
+    box = document.createElement("div");
+    box.id = "toastContainer";
+    Object.assign(box.style, {
+      position: "fixed",
+      top: "20px",
+      right: "20px",
+      zIndex: "5000",
+      display: "flex",
+      flexDirection: "column",
+      gap: "10px",
+      maxWidth: "calc(100vw - 40px)",
     });
+    document.body.appendChild(box);
+  }
+
+  const toast = document.createElement("div");
+  toast.textContent = message;
+  toast.setAttribute("role", "status");
+  Object.assign(toast.style, {
+    padding: "12px 18px",
+    borderRadius: "6px",
+    color: "#fff",
+    fontSize: "14px",
+    boxShadow: "0 5px 15px rgba(0,0,0,0.2)",
+    background: type === "error" ? "#e74c3c" : "#2ecc71",
+    transition: "opacity 0.3s ease",
+  });
+  box.appendChild(toast);
+
+  setTimeout(() => {
+    toast.style.opacity = "0";
+    setTimeout(() => toast.remove(), 300);
+  }, 3000);
+}
+
+/* ==========================================================================
+   2. API CLIENT
+   ========================================================================== */
+
+const getToken = () => localStorage.getItem(AUTH_TOKEN_KEY);
+
+function clearSession() {
+  localStorage.removeItem(AUTH_TOKEN_KEY);
+  localStorage.removeItem(AUTH_USER_KEY);
+}
+
+/**
+ * Single place for fetch + auth header + error handling.
+ * Throws an Error (with .status) for any non-2xx response.
+ */
+async function apiFetch(path, { method = "GET", body, auth = true } = {}) {
+  const headers = {};
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const token = getToken();
+  if (auth && token) headers.Authorization = `Bearer ${token}`;
+
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    method,
+    headers,
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+
+  if (!response.ok) {
+    let message = `Request failed (${response.status})`;
+    try {
+      const data = await response.json();
+      if (data?.error) message = data.error;
+    } catch {
+      /* response had no JSON body */
+    }
+    // Expired / invalid token: drop the session so the UI recovers
+    if (auth && token && response.status === 401) {
+      clearSession();
+      updateAuthUI();
+    }
+    const error = new Error(message);
+    error.status = response.status;
+    throw error;
+  }
+
+  return response.status === 204 ? null : response.json();
+}
+
+/* ==========================================================================
+   3. CART
+   ========================================================================== */
+
+export function getCart() {
+  try {
+    return JSON.parse(localStorage.getItem(CART_STORAGE_KEY)) || [];
+  } catch {
+    return [];
+  }
+}
+
+function setCartBadge(total) {
+  document.querySelectorAll(".cart-count").forEach((el) => {
+    el.textContent = total;
+  });
+}
+
+const notifyCartChanged = () => window.dispatchEvent(new Event("cartUpdated"));
+
+/** Local (guest) cart: save + update badge + notify. */
+export function saveCart(cart) {
+  localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cart));
+  setCartBadge(countItems(cart));
+  notifyCartChanged();
+}
+
+/** Refresh the cart badge from the right source (server if logged in). */
+export async function updateCartCount() {
+  if (isLoggedIn()) {
+    try {
+      setCartBadge(countItems(await apiFetch("/cart")));
+      return;
+    } catch (error) {
+      console.error("Could not load server cart count:", error);
+    }
+  }
+  setCartBadge(countItems(getCart()));
+}
+
+/**
+ * Cart items from the right source: the server cart when logged in,
+ * otherwise the local cart. Note the shapes differ: server rows use
+ * `product_id` (and `id` is the cart-row id), local items use `id`.
+ */
+export async function getCartItems() {
+  if (isLoggedIn()) {
+    try {
+      return await apiFetch("/cart");
+    } catch (error) {
+      console.error("Could not load server cart:", error);
+    }
+  }
+  return getCart();
+}
+
+async function findServerCartItem(productId) {
+  const items = await apiFetch("/cart");
+  return items.find((item) => String(item.product_id) === String(productId));
+}
+
+/** After a server cart change: update badge and tell the page. */
+async function afterServerCartChange() {
+  const cart = await apiFetch("/cart");
+  setCartBadge(countItems(cart));
+  notifyCartChanged();
+  return cart;
+}
+
+function addToLocalCart(product, quantity) {
+  const cart = getCart();
+  const existing = cart.find((item) => String(item.id) === String(product.id));
+  if (existing) existing.quantity += quantity;
+  else {
+    cart.push({
+      id: product.id,
+      name: product.name,
+      price: product.price,
+      image: product.image,
+      quantity,
+    });
+  }
+  saveCart(cart);
+  return cart;
 }
 
 export async function addToCart(product) {
-    if (isLoggedIn()) {
-        try {
-            const response = await fetch(`${API_BASE_URL}/cart`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${localStorage.getItem(AUTH_TOKEN_KEY)}`
-                },
-                body: JSON.stringify({ productId: product.id, quantity: product.quantity || 1 })
-            });
-            if (!response.ok) throw new Error('Failed to add to cart');
-            const serverCart = await response.json();
-            updateCartCountFromServer(serverCart);
-            window.dispatchEvent(new Event('cartUpdated'));
-        } catch (error) {
-            console.error('Error adding to cart on server:', error);
-            // fallback to localStorage
-            const cart = getCart();
-            const existing = cart.find(item => item.id === product.id);
-            if (existing) existing.quantity += (product.quantity || 1);
-            else cart.push({ ...product, quantity: product.quantity || 1 });
-            saveCart(cart);
-        }
-    } else {
-        const cart = getCart();
-        const existing = cart.find(item => item.id === product.id);
-        if (existing) existing.quantity += (product.quantity || 1);
-        else cart.push({ ...product, quantity: product.quantity || 1 });
-        saveCart(cart);
+  const quantity = Number(product.quantity) || 1;
+
+  if (isLoggedIn()) {
+    try {
+      const serverCart = await apiFetch("/cart", {
+        method: "POST",
+        body: { productId: product.id, quantity },
+      });
+      setCartBadge(countItems(serverCart));
+      notifyCartChanged();
+      return serverCart;
+    } catch (error) {
+      console.error("Error adding to server cart, using local cart:", error);
     }
+  }
+  return addToLocalCart(product, quantity);
 }
 
 export async function removeFromCart(productId) {
-    if (isLoggedIn()) {
-        try {
-            const cartResponse = await fetch(`${API_BASE_URL}/cart`, {
-                headers: { 'Authorization': `Bearer ${localStorage.getItem(AUTH_TOKEN_KEY)}` }
-            });
-            const cartItems = await cartResponse.json();
-            const item = cartItems.find(item => item.product_id == productId);
-            if (item) {
-                await fetch(`${API_BASE_URL}/cart/${item.id}`, {
-                    method: 'DELETE',
-                    headers: { 'Authorization': `Bearer ${localStorage.getItem(AUTH_TOKEN_KEY)}` }
-                });
-                const updatedCart = await fetch(`${API_BASE_URL}/cart`, {
-                    headers: { 'Authorization': `Bearer ${localStorage.getItem(AUTH_TOKEN_KEY)}` }
-                });
-                const newCart = await updatedCart.json();
-                updateCartCountFromServer(newCart);
-                window.dispatchEvent(new Event('cartUpdated'));
-            }
-        } catch (error) {
-            console.error('Error removing from server cart:', error);
-        }
-    } else {
-        let cart = getCart();
-        cart = cart.filter(item => item.id !== productId);
-        saveCart(cart);
+  if (isLoggedIn()) {
+    try {
+      const item = await findServerCartItem(productId);
+      if (item) {
+        await apiFetch(`/cart/${item.id}`, { method: "DELETE" });
+        return await afterServerCartChange();
+      }
+    } catch (error) {
+      console.error("Error removing from server cart:", error);
     }
+    return undefined;
+  }
+  const cart = getCart().filter(
+    (item) => String(item.id) !== String(productId),
+  );
+  saveCart(cart);
+  return cart;
 }
 
 export async function updateCartItemQuantity(productId, quantity) {
-    if (isLoggedIn()) {
-        try {
-            const cartResponse = await fetch(`${API_BASE_URL}/cart`, {
-                headers: { 'Authorization': `Bearer ${localStorage.getItem(AUTH_TOKEN_KEY)}` }
-            });
-            const cartItems = await cartResponse.json();
-            const item = cartItems.find(item => item.product_id == productId);
-            if (item) {
-                await fetch(`${API_BASE_URL}/cart/${item.id}`, {
-                    method: 'PUT',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Authorization': `Bearer ${localStorage.getItem(AUTH_TOKEN_KEY)}`
-                    },
-                    body: JSON.stringify({ quantity })
-                });
-                const updatedCart = await fetch(`${API_BASE_URL}/cart`, {
-                    headers: { 'Authorization': `Bearer ${localStorage.getItem(AUTH_TOKEN_KEY)}` }
-                });
-                const newCart = await updatedCart.json();
-                updateCartCountFromServer(newCart);
-                window.dispatchEvent(new Event('cartUpdated'));
-            }
-        } catch (error) {
-            console.error('Error updating server cart:', error);
-        }
-    } else {
-        const cart = getCart();
-        const item = cart.find(item => item.id === productId);
-        if (item) {
-            item.quantity = quantity;
-            if (quantity <= 0) removeFromCart(productId);
-            else saveCart(cart);
-        }
+  if (quantity <= 0) return removeFromCart(productId);
+
+  if (isLoggedIn()) {
+    try {
+      const item = await findServerCartItem(productId);
+      if (item) {
+        await apiFetch(`/cart/${item.id}`, {
+          method: "PUT",
+          body: { quantity },
+        });
+        return await afterServerCartChange();
+      }
+    } catch (error) {
+      console.error("Error updating server cart:", error);
     }
+    return undefined;
+  }
+
+  const cart = getCart();
+  const item = cart.find((i) => String(i.id) === String(productId));
+  if (item) {
+    item.quantity = quantity;
+    saveCart(cart);
+  }
+  return cart;
 }
 
 export async function clearCart() {
-    if (isLoggedIn()) {
-        try {
-            const cartResponse = await fetch(`${API_BASE_URL}/cart`, {
-                headers: { 'Authorization': `Bearer ${localStorage.getItem(AUTH_TOKEN_KEY)}` }
-            });
-            const cartItems = await cartResponse.json();
-            for (const item of cartItems) {
-                await fetch(`${API_BASE_URL}/cart/${item.id}`, {
-                    method: 'DELETE',
-                    headers: { 'Authorization': `Bearer ${localStorage.getItem(AUTH_TOKEN_KEY)}` }
-                });
-            }
-            updateCartCountFromServer([]);
-            window.dispatchEvent(new Event('cartUpdated'));
-        } catch (error) {
-            console.error('Error clearing server cart:', error);
-        }
-    } else {
-        localStorage.removeItem(CART_STORAGE_KEY);
-        updateCartCount();
-        window.dispatchEvent(new Event('cartUpdated'));
-    }
-}
-
-export function saveCart(cart) {
-    localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cart));
-    updateCartCount();
-    window.dispatchEvent(new Event('cartUpdated'));
-}
-
-export function updateCartCount() {
-    const cart = getCart();
-    const total = cart.reduce((sum, item) => sum + item.quantity, 0);
-    document.querySelectorAll('.cart-count').forEach(el => {
-        el.textContent = total;
-    });
-}
-
-// ========== WISHLIST FUNCTIONS ==========
-export async function addToWishlist(productId) {
-    if (!isLoggedIn()) {
-        openAuthModal();
-        return { success: false };
-    }
+  if (isLoggedIn()) {
     try {
-        const response = await fetch(`${API_BASE_URL}/wishlist`, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${localStorage.getItem(AUTH_TOKEN_KEY)}`
-            },
-            body: JSON.stringify({ productId })
-        });
-        if (!response.ok) throw new Error('Failed to add to wishlist');
-        const wishlist = await response.json();
-        return { success: true, wishlist, action: 'add' };
+      const items = await apiFetch("/cart");
+      await Promise.all(
+        items.map((item) => apiFetch(`/cart/${item.id}`, { method: "DELETE" })),
+      );
+      setCartBadge(0);
+      notifyCartChanged();
     } catch (error) {
-        console.error('Error adding to wishlist:', error);
-        alert('Failed to add to wishlist');
-        return { success: false };
+      console.error("Error clearing server cart:", error);
     }
+    return;
+  }
+  localStorage.removeItem(CART_STORAGE_KEY);
+  setCartBadge(0);
+  notifyCartChanged();
+}
+
+/** Merge the guest cart into the user's server cart right after login. */
+async function syncCartToServer() {
+  const localCart = getCart();
+  if (!isLoggedIn() || localCart.length === 0) return;
+
+  try {
+    await apiFetch("/cart/merge", {
+      method: "POST",
+      body: {
+        guestCart: localCart.map(({ id, quantity }) => ({ id, quantity })),
+      },
+    });
+    localStorage.removeItem(CART_STORAGE_KEY);
+  } catch (error) {
+    console.error("Failed to sync cart:", error);
+  }
+}
+
+/* ==========================================================================
+   4. WISHLIST
+   ========================================================================== */
+
+export async function getWishlist() {
+  if (!isLoggedIn()) return [];
+  try {
+    return await apiFetch("/wishlist");
+  } catch (error) {
+    console.error("Error fetching wishlist:", error);
+    return [];
+  }
+}
+
+export async function addToWishlist(productId) {
+  if (!isLoggedIn()) {
+    openAuthModal();
+    return { success: false };
+  }
+  try {
+    const wishlist = await apiFetch("/wishlist", {
+      method: "POST",
+      body: { productId },
+    });
+    return { success: true, wishlist, action: "add" };
+  } catch (error) {
+    console.error("Error adding to wishlist:", error);
+    showToast("Failed to add to wishlist", "error");
+    return { success: false };
+  }
 }
 
 export async function removeFromWishlist(productId) {
-    if (!isLoggedIn()) return { success: false };
-    try {
-        const response = await fetch(`${API_BASE_URL}/wishlist/${productId}`, {
-            method: 'DELETE',
-            headers: { 'Authorization': `Bearer ${localStorage.getItem(AUTH_TOKEN_KEY)}` }
-        });
-        if (!response.ok) throw new Error('Failed to remove from wishlist');
-        const wishlist = await response.json();
-        return { success: true, wishlist, action: 'remove' };
-    } catch (error) {
-        console.error('Error removing from wishlist:', error);
-        alert('Failed to remove from wishlist');
-        return { success: false };
-    }
-}
-
-export async function getWishlist() {
-    if (!isLoggedIn()) return [];
-    try {
-        const response = await fetch(`${API_BASE_URL}/wishlist`, {
-            headers: { 'Authorization': `Bearer ${localStorage.getItem(AUTH_TOKEN_KEY)}` }
-        });
-        if (!response.ok) throw new Error('Failed to fetch wishlist');
-        return await response.json();
-    } catch (error) {
-        console.error('Error fetching wishlist:', error);
-        return [];
-    }
+  if (!isLoggedIn()) return { success: false };
+  try {
+    const wishlist = await apiFetch(`/wishlist/${productId}`, {
+      method: "DELETE",
+    });
+    return { success: true, wishlist, action: "remove" };
+  } catch (error) {
+    console.error("Error removing from wishlist:", error);
+    showToast("Failed to remove from wishlist", "error");
+    return { success: false };
+  }
 }
 
 export async function toggleWishlist(productId) {
-    const wishlist = await getWishlist();
-    const exists = wishlist.some(item => item.product_id == productId);
-    if (exists) {
-        return await removeFromWishlist(productId);
-    } else {
-        return await addToWishlist(productId);
-    }
+  if (!isLoggedIn()) return addToWishlist(productId); // opens login modal
+  const wishlist = await getWishlist();
+  const exists = wishlist.some(
+    (item) => String(item.product_id) === String(productId),
+  );
+  return exists ? removeFromWishlist(productId) : addToWishlist(productId);
 }
 
-// ========== AUTHENTICATION ==========
-export function isLoggedIn() {
-    return !!localStorage.getItem(AUTH_TOKEN_KEY);
-}
+/* ==========================================================================
+   5. AUTHENTICATION
+   ========================================================================== */
+
+export const isLoggedIn = () => !!getToken();
 
 export function getUser() {
-    const userStr = localStorage.getItem(AUTH_USER_KEY);
-    return userStr ? JSON.parse(userStr) : null;
+  try {
+    return JSON.parse(localStorage.getItem(AUTH_USER_KEY));
+  } catch {
+    return null;
+  }
+}
+
+async function authenticate(path, payload) {
+  const data = await apiFetch(path, {
+    method: "POST",
+    body: payload,
+    auth: false,
+  });
+  localStorage.setItem(AUTH_TOKEN_KEY, data.token);
+  localStorage.setItem(AUTH_USER_KEY, JSON.stringify(data.user));
+  await syncCartToServer();
+  updateAuthUI();
+  await updateCartCount();
+  return data.user;
 }
 
 export async function login(email, password) {
-    try {
-        const response = await fetch(`${API_BASE_URL}/auth/login`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ email, password })
-        });
-        if (!response.ok) throw new Error('Login failed');
-        const data = await response.json();
-        localStorage.setItem(AUTH_TOKEN_KEY, data.token);
-        localStorage.setItem(AUTH_USER_KEY, JSON.stringify(data.user));
-        await syncCartToServer();
-        updateAuthUI();
-        // fetch cart from server to update count
-        const cartResponse = await fetch(`${API_BASE_URL}/cart`, {
-            headers: { 'Authorization': `Bearer ${data.token}` }
-        });
-        if (cartResponse.ok) {
-            const serverCart = await cartResponse.json();
-            updateCartCountFromServer(serverCart);
-        }
-        return { success: true, user: data.user };
-    } catch (error) {
-        console.error('Login error:', error);
-        return { success: false, error: error.message };
-    }
+  try {
+    const user = await authenticate("/auth/login", { email, password });
+    return { success: true, user };
+  } catch (error) {
+    console.error("Login error:", error);
+    return { success: false, error: error.message };
+  }
 }
 
 export async function signup(name, email, password) {
-    try {
-        const response = await fetch(`${API_BASE_URL}/auth/register`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ name, email, password })
-        });
-        if (!response.ok) throw new Error('Signup failed');
-        const data = await response.json();
-        localStorage.setItem(AUTH_TOKEN_KEY, data.token);
-        localStorage.setItem(AUTH_USER_KEY, JSON.stringify(data.user));
-        await syncCartToServer();
-        updateAuthUI();
-        const cartResponse = await fetch(`${API_BASE_URL}/cart`, {
-            headers: { 'Authorization': `Bearer ${data.token}` }
-        });
-        if (cartResponse.ok) {
-            const serverCart = await cartResponse.json();
-            updateCartCountFromServer(serverCart);
-        }
-        return { success: true, user: data.user };
-    } catch (error) {
-        console.error('Signup error:', error);
-        return { success: false, error: error.message };
-    }
+  try {
+    const user = await authenticate("/auth/register", {
+      name,
+      email,
+      password,
+    });
+    return { success: true, user };
+  } catch (error) {
+    console.error("Signup error:", error);
+    return { success: false, error: error.message };
+  }
 }
 
 export function logout() {
-    localStorage.removeItem(AUTH_TOKEN_KEY);
-    localStorage.removeItem(AUTH_USER_KEY);
-    updateAuthUI();
-    window.location.href = '/';
+  clearSession();
+  updateAuthUI();
+  window.location.href = "/";
 }
 
 export function updateAuthUI() {
-    const loggedIn = isLoggedIn();
-    const user = getUser();
-    const userDisplay = document.getElementById('userDisplay');
-    const logoutBtn = document.getElementById('logoutBtn');
-    const loginLink = document.getElementById('loginLink');
-    const dropdownHeader = document.getElementById('dropdownHeader');
-    const userIcon = document.getElementById('userIcon');
-    const adminLink = document.getElementById('adminDashboardLink');
+  const user = isLoggedIn() ? getUser() : null;
+  const show = (el, display) => el && (el.style.display = display);
 
-    if (loggedIn && user) {
-        if (userDisplay) userDisplay.textContent = `Hi, ${user.name.split(' ')[0]}`;
-        if (logoutBtn) logoutBtn.style.display = 'inline-block';
-        if (loginLink) loginLink.style.display = 'none';
-        if (dropdownHeader) dropdownHeader.textContent = user.name;
-        if (userIcon) userIcon.innerHTML = '<i class="fas fa-user-circle"></i>';
-        if (user.role === 'admin' && adminLink) adminLink.style.display = 'block';
-        else if (adminLink) adminLink.style.display = 'none';
-    } else {
-        if (userDisplay) userDisplay.textContent = '';
-        if (logoutBtn) logoutBtn.style.display = 'none';
-        if (loginLink) loginLink.style.display = 'inline-block';
-        if (dropdownHeader) dropdownHeader.textContent = 'Account';
-        if (userIcon) userIcon.innerHTML = '<i class="fas fa-user-circle"></i>';
-        if (adminLink) adminLink.style.display = 'none';
-    }
+  const userDisplay = $("userDisplay");
+  if (userDisplay) {
+    userDisplay.textContent = user
+      ? `Hi, ${(user.name || "there").split(" ")[0]}`
+      : "";
+  }
+  show($("logoutBtn"), user ? "inline-block" : "none");
+  show($("loginLink"), user ? "none" : "inline-block");
+  show($("adminDashboardLink"), user?.role === "admin" ? "block" : "none");
+
+  const header = $("dropdownHeader");
+  if (header) header.textContent = user?.name || "Account";
 }
 
-// ========== AUTH MODAL ==========
-export function openAuthModal() {
-    const modal = document.getElementById('authModal');
-    if (modal) {
-        modal.classList.add('active');
-        document.body.style.overflow = 'hidden';
-    }
+/* ==========================================================================
+   6. MODALS
+   ========================================================================== */
+
+export function openModal(modal) {
+  if (!modal) return;
+  modal.classList.add("active");
+  document.body.style.overflow = "hidden";
 }
 
 export function closeModal(modal) {
-    if (modal) {
-        modal.classList.remove('active');
-        document.body.style.overflow = '';
+  if (!modal) return;
+  modal.classList.remove("active");
+  // Only unlock scrolling if nothing else is holding it
+  if (!document.querySelector(".modal.active, .nav-links.active")) {
+    document.body.style.overflow = "";
+  }
+}
+
+export const openAuthModal = () => openModal($("authModal"));
+
+function initModals() {
+  // One delegated handler for every modal: close button + backdrop click
+  document.addEventListener("click", (e) => {
+    const closeBtn = e.target.closest(".modal-close");
+    if (closeBtn) {
+      closeModal(closeBtn.closest(".modal"));
+      return;
     }
+    if (e.target.classList?.contains("modal")) closeModal(e.target);
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      document.querySelectorAll(".modal.active").forEach(closeModal);
+    }
+  });
 }
 
 function initAuthModal() {
-    const authModal = document.getElementById('authModal');
-    const loginTab = document.getElementById('loginTab');
-    const signupTab = document.getElementById('signupTab');
-    const loginForm = document.getElementById('loginForm');
-    const signupForm = document.getElementById('signupForm');
-    const closeAuthModal = document.getElementById('closeAuthModal');
+  const authModal = $("authModal");
+  if (!authModal) return;
 
-    if (loginTab && signupTab && loginForm && signupForm) {
-        loginTab.addEventListener('click', () => {
-            loginTab.classList.add('active');
-            signupTab.classList.remove('active');
-            loginForm.classList.add('active');
-            signupForm.classList.remove('active');
-        });
-        signupTab.addEventListener('click', () => {
-            signupTab.classList.add('active');
-            loginTab.classList.remove('active');
-            signupForm.classList.add('active');
-            loginForm.classList.remove('active');
-        });
-    }
+  const tabs = { login: $("loginTab"), signup: $("signupTab") };
+  const forms = { login: $("loginForm"), signup: $("signupForm") };
 
-    if (loginForm) {
-        loginForm.addEventListener('submit', async (e) => {
-            e.preventDefault();
-            const email = document.getElementById('loginEmail').value;
-            const password = document.getElementById('loginPassword').value;
-            const result = await login(email, password);
-            if (result.success) {
-                closeModal(authModal);
-            } else {
-                alert('Login failed: ' + result.error);
-            }
-        });
-    }
+  const switchTab = (name) => {
+    Object.entries(tabs).forEach(([key, tab]) =>
+      tab?.classList.toggle("active", key === name),
+    );
+    Object.entries(forms).forEach(([key, form]) =>
+      form?.classList.toggle("active", key === name),
+    );
+  };
 
-    if (signupForm) {
-        signupForm.addEventListener('submit', async (e) => {
-            e.preventDefault();
-            const name = document.getElementById('signupName').value;
-            const email = document.getElementById('signupEmail').value;
-            const password = document.getElementById('signupPassword').value;
-            const confirm = document.getElementById('signupConfirmPassword').value;
-            if (password !== confirm) {
-                alert('Passwords do not match');
-                return;
-            }
-            const result = await signup(name, email, password);
-            if (result.success) {
-                closeModal(authModal);
-            } else {
-                alert('Signup failed: ' + result.error);
-            }
-        });
-    }
+  tabs.login?.addEventListener("click", () => switchTab("login"));
+  tabs.signup?.addEventListener("click", () => switchTab("signup"));
 
-    if (closeAuthModal) {
-        closeAuthModal.addEventListener('click', () => closeModal(authModal));
-    }
+  /** Run an auth action with a disabled submit button and toast on error. */
+  const handleSubmit = (form, action, errorPrefix) => {
+    form?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const submitBtn = form.querySelector('[type="submit"]');
+      if (submitBtn) submitBtn.disabled = true;
 
-    window.addEventListener('click', e => {
-        if (e.target === authModal) closeModal(authModal);
+      const result = await action();
+      if (submitBtn) submitBtn.disabled = false;
+
+      if (result?.success) {
+        form.reset();
+        closeModal(authModal);
+        showToast("Welcome to RonVick Gas!");
+      } else if (result) {
+        showToast(`${errorPrefix}: ${result.error}`, "error");
+      }
     });
+  };
 
-    document.getElementById('loginLink')?.addEventListener('click', e => {
-        e.preventDefault();
-        openAuthModal();
-    });
+  handleSubmit(
+    forms.login,
+    () => login($("loginEmail").value.trim(), $("loginPassword").value),
+    "Login failed",
+  );
+
+  handleSubmit(
+    forms.signup,
+    async () => {
+      const name = $("signupName").value.trim();
+      const email = $("signupEmail").value.trim();
+      const password = $("signupPassword").value;
+      const confirm = $("signupConfirmPassword").value;
+
+      if (password.length < 8) {
+        showToast("Password must be at least 8 characters", "error");
+        return null;
+      }
+      if (password !== confirm) {
+        showToast("Passwords do not match", "error");
+        return null;
+      }
+      return signup(name, email, password);
+    },
+    "Signup failed",
+  );
+
+  $("loginLink")?.addEventListener("click", (e) => {
+    e.preventDefault();
+    openAuthModal();
+  });
 }
 
-// ========== MOBILE NAVIGATION ==========
+/* ==========================================================================
+   7. SHARED UI
+   ========================================================================== */
+
 function initMobileNav() {
-    const hamburger = document.getElementById('hamburger');
-    const navLinks = document.getElementById('navLinks');
-    const navClose = document.getElementById('navClose');
+  const hamburger = $("hamburger");
+  const navLinks = $("navLinks");
+  if (!hamburger || !navLinks) return;
 
-    if (hamburger && navLinks) {
-        hamburger.addEventListener('click', () => {
-            navLinks.classList.add('active');
-            document.body.style.overflow = 'hidden';
-        });
-        if (navClose) {
-            navClose.addEventListener('click', () => {
-                navLinks.classList.remove('active');
-                document.body.style.overflow = '';
-            });
-        }
-        navLinks.querySelectorAll('a').forEach(link => {
-            link.addEventListener('click', () => {
-                navLinks.classList.remove('active');
-                document.body.style.overflow = '';
-            });
-        });
+  const open = () => {
+    navLinks.classList.add("active");
+    document.body.style.overflow = "hidden";
+  };
+  const close = () => {
+    navLinks.classList.remove("active");
+    if (!document.querySelector(".modal.active")) {
+      document.body.style.overflow = "";
     }
+  };
+
+  hamburger.addEventListener("click", open);
+  $("navClose")?.addEventListener("click", close);
+  navLinks.addEventListener("click", (e) => {
+    if (e.target.closest("a")) close();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") close();
+  });
 }
 
-// ========== USER DROPDOWN ==========
+/**
+ * Account dropdown (desktop) and account button (mobile bottom bar).
+ * Uses ONE delegated listener, so it survives re-renders and can never be
+ * attached twice.
+ */
 function initUserDropdown() {
-    const userIcon = document.getElementById('userIcon');
-    const userDropdown = document.getElementById('userDropdown');
+  const dropdown = $("userDropdown");
 
-    if (userIcon && userDropdown) {
-        userIcon.addEventListener('click', (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            userDropdown.classList.toggle('active');
-        });
-        document.addEventListener('click', (e) => {
-            if (!userIcon.contains(e.target) && !userDropdown.contains(e.target)) {
-                userDropdown.classList.remove('active');
-            }
-        });
+  document.addEventListener("click", (e) => {
+    // Desktop user icon: toggle dropdown
+    if (e.target.closest("#userIcon")) {
+      e.preventDefault();
+      dropdown?.classList.toggle("active");
+      return;
     }
 
-    document.getElementById('dropdownLogout')?.addEventListener('click', (e) => {
-        e.preventDefault();
-        logout();
-    });
-    document.getElementById('logoutBtn')?.addEventListener('click', (e) => {
-        e.preventDefault();
-        logout();
-    });
-    document.getElementById('mobileUserIcon')?.addEventListener('click', (e) => {
-        e.preventDefault();
-        if (!isLoggedIn()) openAuthModal();
-        else window.location.href = '/account/';
-    });
+    // Mobile bottom-bar account button
+    if (e.target.closest("#mobileUserIcon")) {
+      e.preventDefault();
+      if (isLoggedIn()) window.location.href = "/my-profile/";
+      else openAuthModal();
+      return;
+    }
+
+    // Logout buttons (top bar + dropdown)
+    if (e.target.closest("#dropdownLogout, #logoutBtn")) {
+      e.preventDefault();
+      logout();
+      return;
+    }
+
+    // Click anywhere else closes the dropdown
+    if (dropdown && !dropdown.contains(e.target)) {
+      dropdown.classList.remove("active");
+    }
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") dropdown?.classList.remove("active");
+  });
 }
 
-// ========== NEWSLETTER ==========
 function initNewsletter() {
-    const form = document.getElementById('newsletterForm');
-    if (form) {
-        form.addEventListener('submit', async (e) => {
-            e.preventDefault();
-            const email = form.querySelector('input[type="email"]').value;
-            try {
-                const response = await fetch(`${API_BASE_URL}/newsletter/subscribe`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ email })
-                });
-                if (response.ok) {
-                    alert('Thank you for subscribing!');
-                    form.reset();
-                } else {
-                    const data = await response.json();
-                    alert(data.error || 'Subscription failed. Please try again.');
-                }
-            } catch (error) {
-                console.error('Newsletter error:', error);
-                alert('An error occurred. Please try later.');
-            }
-        });
+  const form = $("newsletterForm");
+  if (!form) return;
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const submitBtn = form.querySelector('[type="submit"]');
+    const email = form.querySelector('input[type="email"]').value.trim();
+    if (submitBtn) submitBtn.disabled = true;
+
+    try {
+      await apiFetch("/newsletter/subscribe", {
+        method: "POST",
+        body: { email },
+        auth: false,
+      });
+      showToast("Thank you for subscribing!");
+      form.reset();
+    } catch (error) {
+      showToast(
+        error.message || "Subscription failed. Please try again.",
+        "error",
+      );
+    } finally {
+      if (submitBtn) submitBtn.disabled = false;
     }
+  });
 }
 
-// ========== STICKY HEADER ==========
 function initStickyHeader() {
-    window.addEventListener('scroll', () => {
-        const header = document.querySelector('.header');
-        if (header) {
-            header.classList.toggle('sticky', window.scrollY > 50);
-        }
-    });
+  const header = document.querySelector(".header");
+  if (!header) return;
+  const update = () => header.classList.toggle("sticky", window.scrollY > 50);
+  window.addEventListener("scroll", update, { passive: true });
+  update();
 }
 
-// ========== MOBILE BOTTOM NAV ACTIVE STATE ==========
 function setActiveMobileNav() {
-    const currentPage = window.location.pathname.split('/').pop() || 'index.html';
-    document.querySelectorAll('.mobile-nav-item').forEach(item => {
-        const href = item.getAttribute('href');
-        if (href === '#' && currentPage === 'index.html') item.classList.add('active');
-        else if (href && href.includes(currentPage)) item.classList.add('active');
-    });
+  const normalize = (path) =>
+    path.replace(/index\.html$/, "").replace(/\/+$/, "") || "/";
+  const current = normalize(window.location.pathname);
+
+  document.querySelectorAll(".mobile-nav-item").forEach((item) => {
+    item.classList.remove("active");
+    const href = item.getAttribute("href");
+    if (!href || href.startsWith("#") || href.startsWith("tel:")) return;
+
+    const target = normalize(new URL(href, window.location.href).pathname);
+    const isActive =
+      target === current ||
+      (target !== "/" && current.startsWith(`${target}/`));
+    item.classList.toggle("active", isActive);
+  });
 }
 
-// ========== INITIALISE ==========
-document.addEventListener('DOMContentLoaded', () => {
-    updateCartCount();
-    updateAuthUI();
-    initMobileNav();
-    initUserDropdown();
-    initAuthModal();
-    initNewsletter();
-    initStickyHeader();
-    setActiveMobileNav();
+/* ==========================================================================
+   8. HOMEPAGE
+   ========================================================================== */
 
-    window.addEventListener('storage', (e) => {
-        if (e.key === CART_STORAGE_KEY) updateCartCount();
-    });
-    window.addEventListener('cartUpdated', updateCartCount);
+/** Reusable auto-playing slider (used by hero and testimonials). */
+function createSlider({ items, dots = [], prev, next, interval, hoverTarget }) {
+  if (!items.length) return;
+
+  let current = Math.max(
+    0,
+    items.findIndex((el) => el.classList.contains("active")),
+  );
+  let timer = null;
+
+  const show = (index) => {
+    current = (index + items.length) % items.length;
+    items.forEach((el, i) => el.classList.toggle("active", i === current));
+    dots.forEach((dot, i) => dot.classList.toggle("active", i === current));
+  };
+  const stop = () => clearInterval(timer);
+  const start = () => {
+    stop();
+    timer = setInterval(() => show(current + 1), interval);
+  };
+  const go = (index) => {
+    show(index);
+    start();
+  };
+
+  prev?.addEventListener("click", () => go(current - 1));
+  next?.addEventListener("click", () => go(current + 1));
+  dots.forEach((dot, i) => dot.addEventListener("click", () => go(i)));
+
+  if (hoverTarget) {
+    hoverTarget.addEventListener("mouseenter", stop);
+    hoverTarget.addEventListener("mouseleave", start);
+  }
+
+  show(current);
+  start();
+}
+
+function initHeroSlider() {
+  createSlider({
+    items: [...document.querySelectorAll(".hero-slide")],
+    dots: [...document.querySelectorAll(".hero-slider-dots .dot")],
+    prev: document.querySelector(".slider-prev"),
+    next: document.querySelector(".slider-next"),
+    interval: 5000,
+  });
+}
+
+function initTestimonialsSlider() {
+  createSlider({
+    items: [...document.querySelectorAll(".testimonial-card")],
+    dots: [...document.querySelectorAll(".testimonials-dots .dot")],
+    prev: document.querySelector(".testimonial-prev"),
+    next: document.querySelector(".testimonial-next"),
+    interval: 7000,
+    hoverTarget: document.querySelector(".testimonials-slider"),
+  });
+}
+
+/* ---------- Popular products ---------- */
+
+/** id -> product, so cards never need data-* attributes for product info. */
+const productCache = new Map();
+
+function generateRatingStars(rating = 0) {
+  let stars = "";
+  for (let i = 1; i <= 5; i++) {
+    if (rating >= i) stars += '<i class="fas fa-star"></i>';
+    else if (rating > i - 1) stars += '<i class="fas fa-star-half-alt"></i>';
+    else stars += '<i class="far fa-star"></i>';
+  }
+  return stars;
+}
+
+function renderProductCard(product) {
+  const name = escapeHtml(product.name);
+  const badge = product.badge
+    ? `<div class="product-badges"><span class="product-badge ${escapeHtml(product.badge)}">${escapeHtml(String(product.badge).replace(/-/g, " "))}</span></div>`
+    : "";
+  const oldPrice = product.oldPrice
+    ? `<span class="old-price">${formatPrice(product.oldPrice)}</span>`
+    : "";
+
+  return `
+    <div class="product-card" data-product-id="${escapeHtml(product.id)}">
+      ${badge}
+      <div class="product-img">
+        <img src="${escapeHtml(product.image)}" alt="${name}" loading="lazy"
+             onerror="this.onerror=null;this.src='${PLACEHOLDER_IMG}'">
+        <div class="product-actions">
+          <button class="quick-view" title="Quick View" aria-label="Quick view"><i class="fas fa-eye"></i></button>
+          <button class="add-to-wishlist" title="Add to Wishlist" aria-label="Add to wishlist"><i class="far fa-heart"></i></button>
+        </div>
+      </div>
+      <div class="product-info">
+        <p class="product-category">${escapeHtml(product.category)}</p>
+        <h3 class="product-title">${name}</h3>
+        <div class="product-price">
+          <span class="current-price">${formatPrice(product.price)}</span>
+          ${oldPrice}
+        </div>
+        <div class="product-rating">
+          <div class="stars">${generateRatingStars(product.rating)}</div>
+          <span class="rating-count">(${Number(product.reviews) || 0})</span>
+        </div>
+      </div>
+      <button class="add-to-cart">Add to Cart</button>
+    </div>`;
+}
+
+const toCartItem = (product, quantity = 1) => ({
+  id: String(product.id),
+  name: product.name,
+  price: Number(product.price),
+  image: product.image,
+  quantity,
 });
+
+function setWishlistIcon(button, active) {
+  const icon = button?.querySelector("i");
+  if (!icon) return;
+  icon.classList.toggle("fas", active);
+  icon.classList.toggle("far", !active);
+  button.style.color = active ? "#e74c3c" : "";
+}
+
+/** Mark hearts for products already in the user's wishlist. */
+async function markWishlistedProducts(grid) {
+  if (!isLoggedIn()) return;
+  const wishlist = await getWishlist();
+  const ids = new Set(wishlist.map((item) => String(item.product_id)));
+  grid.querySelectorAll(".product-card").forEach((card) => {
+    setWishlistIcon(
+      card.querySelector(".add-to-wishlist"),
+      ids.has(card.dataset.productId),
+    );
+  });
+}
+
+async function handleProductClick(e) {
+  const card = e.target.closest(".product-card");
+  if (!card) return;
+
+  const product = productCache.get(card.dataset.productId);
+  if (!product) return;
+
+  const button = e.target.closest("button");
+  if (!button) {
+    openQuickView(product); // clicking the card itself
+    return;
+  }
+
+  e.preventDefault();
+
+  if (button.classList.contains("add-to-cart")) {
+    await addToCart(toCartItem(product));
+    showToast(`${product.name} added to cart!`);
+  } else if (button.classList.contains("quick-view")) {
+    openQuickView(product);
+  } else if (button.classList.contains("add-to-wishlist")) {
+    const result = await toggleWishlist(product.id);
+    if (result.success) {
+      setWishlistIcon(button, result.action === "add");
+      if (result.action === "add") showToast("Added to wishlist!");
+    }
+  }
+}
+
+async function initPopularProducts() {
+  const grid = $("popularProductsGrid");
+  if (!grid) return;
+
+  // Single delegated listener for all current and future cards
+  grid.addEventListener("click", handleProductClick);
+  grid.innerHTML =
+    '<div class="loading-spinner">Loading popular products...</div>';
+
+  try {
+    const products = await apiFetch("/products?popular=true&limit=4", {
+      auth: false,
+    });
+
+    if (!products.length) {
+      grid.innerHTML = '<p class="no-products">No popular products found.</p>';
+      return;
+    }
+
+    products.forEach((p) => productCache.set(String(p.id), p));
+    grid.innerHTML = products.map(renderProductCard).join("");
+    markWishlistedProducts(grid);
+  } catch (error) {
+    console.error("Error loading popular products:", error);
+    grid.innerHTML =
+      '<p class="error-message">Failed to load products. Please refresh.</p>';
+  }
+}
+
+/* ---------- Quick view ---------- */
+
+function openQuickView(product) {
+  const modal = $("quickViewModal");
+  const content = modal?.querySelector(".quick-view-content");
+  if (!modal || !content) return;
+
+  const name = escapeHtml(product.name);
+  const category = escapeHtml(product.category);
+  const description = escapeHtml(
+    product.description ||
+      "This premium gas product is designed for both home and industrial use, featuring the highest safety standards and durability.",
+  );
+
+  content.innerHTML = `
+    <div class="quick-view-img">
+      <img src="${escapeHtml(product.image)}" alt="${name}"
+           onerror="this.onerror=null;this.src='${PLACEHOLDER_IMG}'">
+    </div>
+    <div class="quick-view-info">
+      <span class="quick-view-category">${category}</span>
+      <h2>${name}</h2>
+      <div class="quick-view-price">
+        ${formatPrice(product.price)}
+        ${product.oldPrice ? `<span class="quick-view-old-price">${formatPrice(product.oldPrice)}</span>` : ""}
+      </div>
+      <div class="quick-view-rating">
+        <div class="stars">${generateRatingStars(product.rating)}</div>
+        <span class="reviews">(${Number(product.reviews) || 0})</span>
+      </div>
+      <p class="quick-view-description">${description}</p>
+      <div class="quick-view-actions">
+        <div class="quantity-selector">
+          <button class="quantity-btn minus" aria-label="Decrease quantity">-</button>
+          <input type="number" class="quantity-input" value="1" min="1">
+          <button class="quantity-btn plus" aria-label="Increase quantity">+</button>
+        </div>
+        <button class="btn btn-primary quick-add-to-cart" data-id="${escapeHtml(product.id)}">Add to Cart</button>
+      </div>
+      <div class="quick-view-meta">
+        <span><strong>Category:</strong> ${category}</span>
+        <span><strong>Availability:</strong> In Stock</span>
+        <span><strong>Delivery:</strong> Free delivery in Kasana Luwero</span>
+      </div>
+    </div>`;
+
+  openModal(modal);
+}
+
+/** Quantity buttons + add-to-cart inside the quick view (bound once). */
+function initQuickView() {
+  const modal = $("quickViewModal");
+  if (!modal) return;
+
+  modal.addEventListener("click", async (e) => {
+    const qtyInput = modal.querySelector(".quantity-input");
+
+    const qtyBtn = e.target.closest(".quantity-btn");
+    if (qtyBtn && qtyInput) {
+      const delta = qtyBtn.classList.contains("plus") ? 1 : -1;
+      qtyInput.value = Math.max(1, (parseInt(qtyInput.value, 10) || 1) + delta);
+      return;
+    }
+
+    const addBtn = e.target.closest(".quick-add-to-cart");
+    if (addBtn) {
+      const product = productCache.get(addBtn.dataset.id);
+      if (!product) return;
+      const quantity = Math.max(1, parseInt(qtyInput?.value, 10) || 1);
+
+      await addToCart(toCartItem(product, quantity));
+      showToast(`${quantity} × ${product.name} added to cart!`);
+      closeModal(modal);
+    }
+  });
+}
+
+/* ==========================================================================
+   9. BOOTSTRAP
+   ========================================================================== */
+
+function init() {
+  // Shared
+  updateAuthUI();
+  updateCartCount();
+  initModals();
+  initAuthModal();
+  initMobileNav();
+  initUserDropdown();
+  initNewsletter();
+  initStickyHeader();
+  setActiveMobileNav();
+
+  // Homepage (each function exits quietly if its elements are missing)
+  initHeroSlider();
+  initTestimonialsSlider();
+  initQuickView();
+  initPopularProducts();
+
+  // Other scripts may fire this after changing the guest cart directly
+  window.addEventListener("cartUpdated", () => {
+    if (!isLoggedIn()) setCartBadge(countItems(getCart()));
+  });
+
+  // Keep the badge in sync across tabs
+  window.addEventListener("storage", (e) => {
+    if (e.key === CART_STORAGE_KEY || e.key === AUTH_TOKEN_KEY) {
+      updateAuthUI();
+      updateCartCount();
+    }
+  });
+}
+
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", init);
+} else {
+  init();
+}

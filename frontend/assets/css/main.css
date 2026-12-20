@@ -345,7 +345,7 @@ img {
 
 .dropdown-header {
   padding: 15px;
-  background: #f8f9fa;
+  background: var(--primary-color);
   font-weight: 600;
   color: #333;
   border-bottom: 1px solid #eee;
@@ -2232,4 +2232,371 @@ img {
   .footer-links {
     justify-content: center;
   }
+}
+
+/* ==========================================
+   ENHANCED MOBILE SIDE NAVIGATION
+========================================== */
+
+/* Hide mobile-only menu elements on desktop */
+.mobile-menu-header,
+.mobile-menu-heading,
+.mobile-menu-divider,
+.mobile-menu-section {
+  display: none;
+}
+
+/* Mobile menu styling */
+@media (max-width: 768px) {
+  .nav-links {
+    position: fixed;
+    top: 0;
+    right: -100%;
+
+    width: min(340px, 88vw);
+    height: 100vh;
+
+    background-color: var(--white);
+
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+
+    padding: 20px 25px 35px;
+
+    box-shadow: -5px 0 20px rgba(0, 0, 0, 0.15);
+
+    transition: right 0.3s ease;
+
+    z-index: 1001;
+    overflow-y: auto;
+  }
+
+  .nav-links.active {
+    right: 0;
+  }
+
+  /* Company branding at the top */
+  .mobile-menu-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+
+    position: relative;
+
+    width: 100%;
+    min-height: 55px;
+
+    margin-bottom: 20px;
+    padding-bottom: 15px;
+
+    border-bottom: 1px solid #eee;
+  }
+
+  .mobile-menu-logo {
+    display: flex;
+    align-items: center;
+
+    font-size: 22px;
+    font-weight: 700;
+
+    color: var(--dark-color);
+
+    margin: 0;
+  }
+
+  .mobile-menu-logo i {
+    color: var(--primary-color);
+    font-size: 26px;
+    margin-right: 9px;
+  }
+
+  /* Close button */
+  .nav-close {
+    display: flex;
+
+    position: absolute;
+    top: 0;
+    right: 0;
+
+    width: 35px;
+    height: 35px;
+
+    align-items: center;
+    justify-content: center;
+
+    font-size: 28px;
+    color: var(--dark-color);
+
+    background: transparent;
+    border: none;
+
+    cursor: pointer;
+  }
+
+  /* Menu sections */
+  .mobile-menu-section {
+    display: flex;
+    flex-direction: column;
+
+    width: 100%;
+  }
+
+  .mobile-menu-heading {
+    display: block;
+
+    font-size: 12px;
+    font-weight: 600;
+
+    letter-spacing: 0.7px;
+
+    color: var(--gray-color);
+
+    margin: 10px 0 12px;
+  }
+
+  /* Menu links */
+  .nav-links .mobile-menu-section a {
+    display: flex;
+    align-items: center;
+
+    width: 100%;
+
+    margin: 0;
+    padding: 12px 0;
+
+    font-size: 16px;
+    font-weight: 500;
+
+    color: var(--dark-color);
+
+    transition: var(--transition);
+  }
+
+  .nav-links .mobile-menu-section a i {
+    width: 28px;
+
+    margin-right: 12px;
+
+    font-size: 17px;
+    color: var(--gray-color);
+
+    text-align: center;
+  }
+
+  .nav-links .mobile-menu-section a:hover,
+  .nav-links .mobile-menu-section a.active {
+    color: var(--primary-color);
+  }
+
+  .nav-links .mobile-menu-section a:hover i,
+  .nav-links .mobile-menu-section a.active i {
+    color: var(--primary-color);
+  }
+
+  /* Remove original underline animation */
+  .nav-links .mobile-menu-section a::after {
+    display: none;
+  }
+
+  /* Horizontal separators */
+  .mobile-menu-divider {
+    display: block;
+
+    width: 100%;
+    height: 1px;
+
+    background-color: #eeeeee;
+
+    margin: 18px 0;
+    flex-shrink: 0;
+  }
+
+  /* Copyright */
+  .nav-links .mobile-copyright {
+    display: block;
+
+    width: 100%;
+
+    margin-top: 25px;
+
+    padding-top: 18px;
+
+    border-top: 1px solid #eee;
+
+    font-size: 11px;
+    color: var(--gray-color);
+
+    text-align: left;
+  }
+
+  /* Prevent mobile menu content from being hidden
+       behind the fixed bottom navigation */
+  .nav-links {
+    padding-bottom: 90px;
+  }
+}
+
+/* ==========================================
+   DESKTOP NAVIGATION - FIVE MAIN LINKS ONLY
+========================================== */
+
+@media screen and (min-width: 769px) {
+  /* Keep the desktop navigation horizontal */
+  .navbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .navbar .nav-links {
+    position: static;
+    display: flex;
+    flex: 1;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    gap: 0;
+
+    width: auto;
+    height: auto;
+    margin: 0;
+    padding: 0;
+
+    background: transparent;
+    box-shadow: none;
+    overflow: visible;
+    visibility: visible;
+    opacity: 1;
+    transform: none;
+  }
+
+  /* Hide the mobile menu branding and close button */
+  .nav-links .mobile-menu-header,
+  .nav-links .nav-close {
+    display: none !important;
+  }
+
+  /* Hide the account and support sections */
+  .nav-links .mobile-menu-section {
+    display: none !important;
+  }
+
+  /* Display only the five main navigation links */
+  .nav-links .main-nav-section {
+    display: flex !important;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    gap: 25px;
+    width: auto;
+  }
+
+  /* Hide the MAIN MENU heading */
+  .nav-links .main-nav-section .mobile-menu-heading {
+    display: none !important;
+  }
+
+  /* Style the five desktop links */
+  .nav-links .main-nav-section > a {
+    display: inline-block;
+    margin: 0;
+    padding: 0;
+
+    font-size: 16px;
+    font-weight: 500;
+    color: var(--dark-color);
+    white-space: nowrap;
+  }
+
+  /* Remove icons from desktop navigation links */
+  .nav-links .main-nav-section > a i {
+    display: none !important;
+  }
+
+  /* Preserve the active and hover colours */
+  .nav-links .main-nav-section > a:hover,
+  .nav-links .main-nav-section > a.active {
+    color: var(--primary-color);
+  }
+
+  /* Hide mobile dividers and copyright */
+  .nav-links .mobile-menu-divider,
+  .nav-links .mobile-copyright {
+    display: none !important;
+  }
+
+  /* Hide account, cart and hamburger icons on desktop */
+  /* Keep user and cart icons visible on desktop */
+  .navbar .nav-icons {
+    display: flex !important;
+    align-items: center;
+    gap: 15px;
+  }
+
+  /* Hide only the hamburger button on desktop */
+  .navbar .hamburger {
+    display: none !important;
+  }
+}
+
+/* =====================================
+   USER ACCOUNT DROPDOWN
+===================================== */
+
+.user-dropdown-container {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.user-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24px;
+  cursor: pointer;
+  color: inherit;
+  text-decoration: none;
+}
+
+.user-dropdown {
+  display: none;
+  position: absolute;
+  top: calc(100% + 3px);
+  right: 0;
+  min-width: 210px;
+  background: #fff;
+  border-radius: 8px;
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.15);
+  z-index: 9999;
+  overflow: hidden;
+}
+
+.user-dropdown.active {
+  display: block;
+}
+
+.dropdown-header {
+  padding: 14px 16px;
+  font-weight: 600;
+  border-bottom: 1px solid #eee;
+}
+
+.dropdown-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  color: #333;
+  text-decoration: none;
+  font-size: 14px;
+}
+
+.dropdown-item:hover {
+  background: #f5f5f5;
+}
+
+.dropdown-item i {
+  width: 18px;
 }
